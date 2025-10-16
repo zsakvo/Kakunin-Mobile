@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:go_router/go_router.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
+import 'package:hooks_riverpod/legacy.dart';
 import 'package:kakunin/provider.dart';
 import 'package:kakunin/utils/log.dart';
 import 'package:kakunin/utils/snackbar.dart';
@@ -17,6 +18,8 @@ class WebDavView extends StatefulHookConsumerWidget {
 }
 
 class _WebDavViewState extends ConsumerState<WebDavView> {
+  var loggingInProvider = StateProvider((ref) => false);
+
   @override
   Widget build(BuildContext context) {
     final urlController = useTextEditingController();
@@ -69,6 +72,8 @@ class _WebDavViewState extends ConsumerState<WebDavView> {
       )),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () async {
+          if (ref.read(loggingInProvider)) return;
+          ref.read(loggingInProvider.notifier).state = true;
           Log.e("开始登录");
           var client = newClient(
             urlController.text,
@@ -80,16 +85,21 @@ class _WebDavViewState extends ConsumerState<WebDavView> {
             await client.ping();
             await client.readDir('/');
             ref.read(cloudAccountProvider.notifier).storeWebDavAccount(
-                url: urlController.text, account: userController.text, password: passwordController.text);
+                url: urlController.text,
+                account: userController.text,
+                password: passwordController.text);
             context.pop();
           } catch (e) {
             Log.e(e, "出错啦");
             showErrorSnackBar("连接失败，请检查您填写的参数");
+          } finally {
+            ref.read(loggingInProvider.notifier).state = false;
           }
         },
         label: const Text("登录"),
-        // ignore: prefer_const_constructors
-        icon: Icon(Icons.add_link_rounded),
+        icon: ref.watch(loggingInProvider)
+            ? CircularProgressIndicator()
+            : Icon(Icons.add_link_rounded),
       ),
     );
   }

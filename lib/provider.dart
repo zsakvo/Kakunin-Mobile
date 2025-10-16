@@ -9,7 +9,7 @@ import 'package:go_router/go_router.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:googleapis/drive/v3.dart';
 import 'package:hooks_riverpod/legacy.dart';
-
+import 'package:dio/dio.dart';
 import 'package:kakunin/main.dart';
 import 'package:kakunin/router.dart';
 import 'package:kakunin/screen/home/home_model.dart';
@@ -74,8 +74,8 @@ class CloudAccount {
         localDir: localDir ?? this.localDir,
         davPath: davPath ?? this.davPath,
         davUrl: davUrl ?? this.davUrl,
-        davFileSize: davFileSize ?? this.davFileSize,
-        davFileTime: davFileTime ?? this.davFileTime);
+        davFileSize: davFileSize,
+        davFileTime: davFileTime);
   }
 
   Map<String, dynamic> toMap() {
@@ -118,13 +118,11 @@ class CloudAccountNotifier extends StateNotifier<CloudAccount> {
             isLogin: false, localDir: spInstance.getString("localDir")));
   final dynamic ref;
   late CloudAccountType accountType;
-  late wd.Client davClient;
+  wd.Client? davClient;
   final GoogleSignIn googleSignIn = GoogleSignIn(
     scopes: [
       'email',
-      // 'https://www.googleapis.com/auth/drive.appdata',
       DriveApi.driveFileScope
-      // 'https://www.googleapis.com/auth/drive.appfolder'
     ],
   );
 
@@ -191,7 +189,7 @@ class CloudAccountNotifier extends StateNotifier<CloudAccount> {
         debug: true,
       )..setHeaders({'accept-charset': 'utf-8'});
       try {
-        await davClient.readDir(davPath);
+        await davClient!.readDir(davPath);
         state = state.copyWith(isLogin: true, davPath: davPath, davUrl: url);
         searchBackUpFile();
       } catch (err) {
@@ -224,11 +222,19 @@ class CloudAccountNotifier extends StateNotifier<CloudAccount> {
   }
 
   Future<void> searchWebDavFile() async {
-    var res = await davClient.readProps(state.davPath! + defaultFileName);
-    if (res.size != null && res.mTime != null) {
-      state = state.copyWith(
-          davFileTime: res.mTime!.toLocal().toString(),
-          davFileSize: Parse.formatFileSize(res.size!.toString()));
+    try{
+      var res = await davClient!.readProps(state.davPath! + defaultFileName);
+      if (res.size != null && res.mTime != null) {
+        state = state.copyWith(
+            davFileTime: res.mTime!.toLocal().toString(),
+            davFileSize: Parse.formatFileSize(res.size!.toString()));
+      }
+    }catch(err){
+      if((err is DioException) && err.response!.statusCode == 404){
+        state = state.copyWith(
+            davFileTime: null,
+            davFileSize: null);
+      }
     }
   }
 
@@ -244,10 +250,18 @@ class CloudAccountNotifier extends StateNotifier<CloudAccount> {
     }
   }
 
-  void logout() {
+  void logout() async {
     switch (accountType) {
       case CloudAccountType.Google:
         googleSignIn.signOut();
+        state = state.copyWith(isLogin: false);
+        break;
+      case CloudAccountType.WebDav:
+        await spInstance.remove("davUrl");
+        await spInstance.remove("davAccount");
+        await spInstance.remove("davPassword");
+        await spInstance.remove("davPath");
+        davClient = null;
         state = state.copyWith(isLogin: false);
         break;
       default:
@@ -257,7 +271,7 @@ class CloudAccountNotifier extends StateNotifier<CloudAccount> {
   Future<void> backUpWebDav() async {
     try {
       final String text = await Encode.rsa(ref);
-      await davClient.write(
+      await davClient!.write(
         "${state.davPath!}kakunin.otp",
         utf8.encode(text),
       );
@@ -352,12 +366,9 @@ class CloudAccountNotifier extends StateNotifier<CloudAccount> {
 
   Future<void> restoreWebDav() async {
     try {
-      var res = await davClient.read(
+      var res = await davClient!.read(
         state.davPath! + defaultFileName,
       );
-      // var res = await davClient.read(
-      //   Uri.encodeComponent(state.davPath! + defaultFileName),
-      // );
       String str = utf8.decode(res);
       String clearStr = await Encode.decode(str);
       restoreClearString(clearStr);
@@ -411,15 +422,22 @@ class CloudAccountNotifier extends StateNotifier<CloudAccount> {
     spInstance.setString("davUrl", url);
     spInstance.setString("davAccount", account);
     spInstance.setString("davPassword", password);
+    checkDavToken();
   }
 
-  void setWebDavPath(context) {
+  void toWebDavPathSetView(BuildContext context) {
     final davUrl = spInstance.getString("davUrl");
     if (davUrl != null) {
       GoRouter.of(context).push("/webdavPath");
     } else {
       showErrorSnackBar("Please log in to WebDAV first".i18n);
     }
+  }
+
+  void setWebDavPath(String path) {
+    spInstance.setString("davPath", path);
+    state = state.copyWith(davPath: path);
+    searchWebDavFile();
   }
 }
 

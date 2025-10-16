@@ -8,6 +8,8 @@ import 'package:kakunin/utils/log.dart';
 import 'package:kakunin/utils/snackbar.dart';
 import 'package:webdav_client/webdav_client.dart';
 
+import '../../provider.dart';
+
 class WebDavPathView extends StatefulHookConsumerWidget {
   const WebDavPathView({super.key});
 
@@ -57,7 +59,8 @@ class _WebDavPathViewState extends ConsumerState<WebDavPathView> {
         actions: [
           IconButton(
               onPressed: () {
-                spInstance.setString("davPath", path.value);
+                ref.read(cloudAccountProvider.notifier)
+                    .setWebDavPath(path.value);
                 context.pop();
               },
               icon: const Icon(Icons.done))

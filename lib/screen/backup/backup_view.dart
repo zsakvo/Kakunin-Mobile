@@ -158,7 +158,8 @@ class _BackupViewState extends ConsumerState<BackupView> {
                           style: subTitleStyle,
                         ),
                         onTap: () async {
-                          ref.read(cloudAccountProvider.notifier).setWebDavPath(context);
+                          ref.read(cloudAccountProvider.notifier)
+                              .toWebDavPathSetView(context);
                         },
                       )
                     : const SizedBox.shrink(),
@@ -175,7 +176,7 @@ class _BackupViewState extends ConsumerState<BackupView> {
                         .i18n,
                     textAlign: TextAlign.justify,
                     style: TextStyle(
-                      color: Theme.of(context).colorScheme.onBackground.withOpacity(0.7),
+                      color: Theme.of(context).colorScheme.onSurface.withValues(alpha: .7),
                       fontSize: 13,
                     ),
                   ),
@@ -241,7 +242,7 @@ class _BackupViewState extends ConsumerState<BackupView> {
                             CloudUtil.getHint(CloudAccountType.values[accountType.value]),
                             textAlign: TextAlign.justify,
                             style: TextStyle(
-                              color: Theme.of(context).colorScheme.onBackground.withOpacity(0.7),
+                              color: Theme.of(context).colorScheme.onSurface.withValues(alpha: .7),
                               fontSize: 13,
                             ),
                           ),
